@@ -926,9 +926,9 @@
             aboutP2: "My production pipeline blends artistic direction with technical precision across industry-standard tools—leveraging Blender, Cinema 4D, and Maya for modeling and animation, Unreal Engine for real-time environments, Substance for physically accurate materials and texturing, alongside After Effects and Photoshop for compositing, motion finishing, and visual polish."
         });
         Object.assign(I18N.ar, {
-            sub_all: "كل الفيديوهات",
-            sub_3d: "أنيميشن 3D",
-            sub_ai: "ذكاء اصطناعي (AI)",
+            sub_all: "الكل",
+            sub_3d: "3D",
+            sub_ai: "AI",
             aboutTag: "نبذة عني",
             aboutTitle: "صياغة القصص البصرية بتقنيات الـ 3D والموشن",
             aboutP1: "بخبرة تمتد لأكثر من 5 سنوات في مجال إخراج المنتجات ثلاثية الأبعاد وصناعة الموشن جرافيك وتصميم أجنحة المعارض، أعمل مع كبرى العلامات التجارية والوزارات والمؤسسات المالية في المملكة والخليج لتحويل الأفكار إلى مشاهد واقعية فائقة الدقة، ودروع تذكارية فاخرة، وإعلانات تحريك احترافية ذات أثر بصري مميز.",
@@ -947,7 +947,7 @@
             const out = [];
             list.forEach(x => {
                 const v = String(x || '').trim().toLowerCase(); if (!v) return;
-                const k = /ai|ذكاء/.test(v) ? 'AI Video' : /anim/.test(v) ? 'Animation' : /render|رندر/.test(v) ? 'Rendering' : /model|موديل/.test(v) ? 'Modeling' : /concept|كونسبت/.test(v) ? 'Concept' : '';
+                const k = /\bai\b|ai\s*video|ذكاء/.test(v) ? 'AI Video' : /anim/.test(v) ? 'Animation' : /render|رندر/.test(v) ? 'Rendering' : /model|موديل/.test(v) ? 'Modeling' : /concept|كونسبت/.test(v) ? 'Concept' : '';
                 if (k && out.indexOf(k) < 0) out.push(k);
             });
             if (!out.length) return TAG_DEFAULT.slice();
@@ -1090,9 +1090,9 @@
             let filtered = category === 'all' ? projectsData : projectsData.filter(item => item.category === category);
             if (category === 'motion' || category === 'all') {
                 if (currentMotionSub === '3d') {
-                    filtered = filtered.filter(item => item.type === 'video' ? !item.isAi && !(item.tags && item.tags.some(tg => /ai/i.test(tg))) : true);
+                    filtered = filtered.filter(item => item.type === 'video' ? !isAiItem(item) : true);
                 } else if (currentMotionSub === 'ai') {
-                    filtered = filtered.filter(item => item.type === 'video' ? (item.isAi || (item.tags && item.tags.some(tg => /ai/i.test(tg)))) : false);
+                    filtered = filtered.filter(item => item.type === 'video' ? isAiItem(item) : false);
                 }
             }
 
@@ -1121,7 +1121,7 @@
                                     <i class="fa-solid fa-play text-xs sm:text-lg ms-0.5"></i>
                                 </div>
                             </div>
-                            ${item.isAi || (item.tags && item.tags.some(tg => /ai/i.test(tg))) ? 
+                            ${isAiItem(item) ? 
                                 `<span class="hidden sm:inline-flex items-center gap-1.5 absolute top-3 start-3 px-3 py-1 rounded-full text-[11px] font-semibold z-10 bg-cyan-950/80 text-cyan-300 border border-cyan-400/40 shadow-sm"><i class="fa-solid fa-wand-magic-sparkles text-[10px] text-cyan-400"></i>${currentLang === 'ar' ? 'فيديو ذكاء اصطناعي (AI)' : 'AI VIDEO'}</span>` : 
                                 `<span class="hidden sm:inline-block absolute top-3 start-3 px-3 py-1 rounded-full chip-media text-[11px] font-medium z-10">${t('badgeVideo')}</span>`}
                         </div>
@@ -1274,6 +1274,14 @@
                 projectsData.unshift({ id: Date.now(), title, role, category: cat, type: 'image', image: image.trim(), tags: ["3D Render"] });
             }
             renderPortfolio(cat);
+        }
+
+        const AI_VIDEO_IDS = new Set(['efO_KkeeOJM', 'iIlKGqMkRWg']);
+        function isAiItem(item) {
+            if (!item) return false;
+            if (item.isAi) return true;
+            if (item.youtubeId && AI_VIDEO_IDS.has(item.youtubeId)) return true;
+            return Boolean(item.tags && item.tags.some(tg => /\bai\b|ai\s*video|ذكاء/i.test(tg)));
         }
 
         let currentMotionSub = 'all'; // 'all', '3d', 'ai'
@@ -1546,6 +1554,7 @@ function openVideoModal(youtubeId, title) {
                 // 1. Projects
                 const pRows = await fetchGvizRows("372074278");
                 if (pRows && pRows.length) {
+                    const builtInByYt = new Map(projectsData.filter(p => p.youtubeId).map(p => [p.youtubeId, p]));
                     const freshProjects = [];
                     pRows.forEach((r, idx) => {
                         if (r.status && String(r.status).toLowerCase().trim() !== 'active') return;
@@ -1573,10 +1582,20 @@ function openVideoModal(youtubeId, title) {
                             role_ar = r.role_ar || role_en;
                         }
 
+                        const builtIn = ytId ? builtInByYt.get(ytId) : null;
+                        let tags = String(r.tags || '').split(',').map(s => s.trim()).filter(Boolean);
+                        const isAi = Boolean((builtIn && builtIn.isAi) || (ytId && AI_VIDEO_IDS.has(ytId)) || tags.some(tg => /\bai\b|ai\s*video|ذكاء/i.test(tg)));
+                        if (isAi && !tags.some(tg => /\bai\b|ai\s*video|ذكاء/i.test(tg))) {
+                            tags = (builtIn && Array.isArray(builtIn.tags) && builtIn.tags.length)
+                                ? builtIn.tags.slice()
+                                : ['AI Video', ...tags];
+                        }
+
                         freshProjects.push({
                             id: pid,
                             category: String(r.category || 'motion').toLowerCase().trim(),
                             type: isVid ? 'video' : 'image',
+                            isAi: isAi,
                             title: title_en,
                             title_ar: title_ar,
                             role: role_en,
@@ -1585,7 +1604,7 @@ function openVideoModal(youtubeId, title) {
                             mediaUrl: media,
                             thumbnail: thumb,
                             image: isVid ? '' : media,
-                            tags: String(r.tags || '').split(',').map(s => s.trim()).filter(Boolean)
+                            tags: tags
                         });
 
                         if (title_en && title_ar) CARD_AR[title_en] = title_ar;
@@ -2172,9 +2191,9 @@ function openVideoModal(youtubeId, title) {
             document.getElementById('heroCounter').textContent = p2(heroIdx + 1) + ' / ' + p2(n);
             const featLabel = document.querySelector('[data-i18n="heroFeatured"]');
             if (featLabel) {
-                const isAi = it.isAi || (it.tags && it.tags.some(tg => /ai/i.test(tg)));
+                const isAi = isAiItem(it);
                 if (isAi) {
-                    featLabel.innerHTML = '<span class="inline-flex items-center gap-1.5 text-cyan-300 font-semibold"><i class="fa-solid fa-wand-magic-sparkles text-[10px] text-cyan-400"></i>' + (currentLang === 'ar' ? 'فيديو ذكاء اصطناعي مميز (AI)' : 'FEATURED AI ANIMATION') + '</span>';
+                    featLabel.innerHTML = '<span class="inline-flex items-center gap-1.5 text-cyan-300 font-semibold"><i class="fa-solid fa-wand-magic-sparkles text-[10px] text-cyan-400"></i>' + (currentLang === 'ar' ? 'فيديو ذكاء اصطناعي مميز (AI)' : 'FEATURED AI') + '</span>';
                 } else {
                     featLabel.textContent = t('heroFeatured');
                 }
