@@ -664,12 +664,13 @@
                         <input id="setupToken" type="password" dir="ltr" placeholder="github_pat_... أو ghp_..." class="w-full rounded-xl bg-white/10 border border-white/20 px-3.5 py-2.5 pe-10 text-xs text-[var(--ink)] outline-none focus:border-amber-400/60">
                         <button type="button" onclick="togglePwVis('setupToken', this)" class="absolute top-1/2 -translate-y-1/2 end-3 text-[var(--ink-3)] hover:text-white"><i class="fa-solid fa-eye text-xs"></i></button>
                     </div>
-                    <div id="tokenGuideBox" class="hidden mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-3 text-[11px] text-[var(--ink-2)] space-y-1.5 leading-relaxed">
-                        <div>1. افتح رابط <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="text-cyan-300 underline">إنشاء Fine-grained Token على GitHub</a></div>
-                        <div>2. اكتب اسم مثلاً <b>Portfolio</b> واختار مدة الصلاحية</div>
-                        <div>3. تحت <b>Repository access</b> اختار <b>Only select repositories</b> ← <code class="text-amber-300">ahmed-3Dai.github.io</code></div>
-                        <div>4. تحت <b>Permissions → Repository permissions</b> خلي <b>Contents</b> = <b>Read and write</b></div>
-                        <div>5. اضغط <b>Generate token</b> وانسخه والصقه هنا.</div>
+                    <div id="tokenGuideBox" class="hidden mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-3 text-[11px] text-[var(--ink-2)] space-y-2 leading-relaxed">
+                        <div class="font-bold text-emerald-300">الطريقة الأسهل (مضبوطة تلقائياً):</div>
+                        <div>1. افتح رابط <a href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=Portfolio%20Editor" target="_blank" rel="noopener noreferrer" class="text-cyan-300 underline font-semibold">إنشاء Classic Token بصلاحية النشر جاهزة</a></div>
+                        <div>2. انزل تحت واضغط <b>Generate token</b> (الصلاحية <code class="text-amber-300">public_repo</code> متعلّمة جاهزة)، وانسخه هنا.</div>
+                        <div class="border-t border-white/10 pt-1.5 text-[var(--ink-3)]">
+                            أو لو Fine-grained Token: اختار <b>Only select repositories</b> ← <code class="text-amber-300">ahmed-3Dai.github.io</code>، ومن <b>Repository permissions</b> غيّر <b>Contents</b> من Read-only إلى <b class="text-amber-200">Read and write</b>.
+                        </div>
                     </div>
                 </div>
                 <details class="text-xs text-[var(--ink-3)]">
@@ -782,7 +783,10 @@
             </div>
 
             <div class="glass rounded-2xl p-4 space-y-2.5">
-                <div class="text-sm font-semibold text-[var(--ink)]">تحديث توكن GitHub أو نقل الإعداد لجهاز تاني</div>
+                <div class="flex flex-wrap items-center justify-between gap-1">
+                    <div class="text-sm font-semibold text-[var(--ink)]">تحديث توكن GitHub أو نقل الإعداد لجهاز تاني</div>
+                    <a href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=Portfolio%20Editor" target="_blank" rel="noopener noreferrer" class="text-[11px] text-cyan-300 underline">إنشاء توكن بصلاحية النشر</a>
+                </div>
                 <input id="updTokenInp" type="password" dir="ltr" placeholder="توكن GitHub جديد (اختياري)" class="w-full rounded-xl bg-white/10 border border-white/20 px-3.5 py-2 text-xs text-[var(--ink)] outline-none">
                 <div class="flex flex-wrap gap-2">
                     <button type="button" onclick="updateVaultToken()" class="btn-glass px-4 py-2 text-xs">حفظ التوكن الجديد</button>
@@ -2345,6 +2349,13 @@ function openVideoModal(youtubeId, title) {
             if (r.status === 401) throw new Error('توكن GitHub غير صحيح أو منتهي الصلاحية.');
             if (r.status === 404) throw new Error('لم يتم العثور على المستودع أو التوكن لا يملك صلاحية الوصول إليه.');
             if (!r.ok) throw new Error('تعذّر التحقق من GitHub (كود ' + r.status + ').');
+            const scopes = r.headers.get('x-oauth-scopes');
+            if (scopes !== null) {
+                const list = scopes.split(',').map(s => s.trim());
+                if (!list.includes('repo') && !list.includes('public_repo')) {
+                    throw new Error('التوكن ده للقراءة فقط! فعّل صلاحية public_repo أو repo.');
+                }
+            }
             const info = await r.json();
             if (info.permissions && info.permissions.push === false) {
                 throw new Error('التوكن للقراءة فقط! تأكد إن صلاحية Contents على Read and write.');
@@ -2846,7 +2857,14 @@ function openVideoModal(youtubeId, title) {
                 USE_SHEET_SYNC = false;
                 showEditToast('✅ تم الحفظ والنشر على GitHub! سيظهر التحديث خلال 1-2 دقيقة');
             } catch (e) {
-                showEditToast('تعذّر النشر: ' + (e.message || e), true);
+                const msg = (e && e.message) ? e.message : String(e);
+                if (/resource not accessible|403|bad credentials|401/i.test(msg)) {
+                    showEditToast('التوكن الحالي لا يملك صلاحية الكتابة على GitHub — أنشئ توكن بصلاحية النشر واحدثه من «الباسورد و GitHub» بدون قفل الصفحة', true);
+                    openGhSettingsModal();
+                    setGhMsg('التوكن الحالي للقراءة فقط! اضغط «إنشاء توكن بصلاحية النشر» فوق ثم Generate token والصقه هنا بدون ما تقفل الصفحة عشان تعديلاتك تتحفظ.', true);
+                } else {
+                    showEditToast('تعذّر النشر: ' + msg, true);
+                }
             } finally {
                 if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
             }
